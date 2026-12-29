@@ -3,6 +3,7 @@
 # ==================================================
 
 from pathlib import Path
+from html import escape
 import calendar
 
 import pandas as pd
@@ -23,25 +24,29 @@ st.set_page_config(
 
 
 # ==================================================
-# 3. DASHBOARD STYLING
+# 3. CUSTOM DASHBOARD STYLING
 # ==================================================
 
-st.markdown("""
+st.html("""
 <style>
 
     .block-container {
-        padding-top: 2.5rem;
+        padding-top: 3rem;
         padding-bottom: 2rem;
     }
 
     .dashboard-header {
         background:
-            radial-gradient(circle at 90% 45%,
-                #FBBF24 0%, #FBBF24 4%,
+            radial-gradient(
+                circle at 90% 45%,
+                #FBBF24 0%,
+                #FBBF24 4%,
                 rgba(255,255,255,0.12) 4.2%,
                 rgba(255,255,255,0.12) 7%,
-                transparent 7.2%),
+                transparent 7.2%
+            ),
             linear-gradient(120deg, #0F172A, #134E4A, #0D9488);
+
         padding: 32px;
         border-radius: 20px;
         margin-bottom: 22px;
@@ -165,7 +170,7 @@ st.markdown("""
         padding: 18px 5px;
         text-align: center;
         transition: all 0.2s ease;
-        cursor: default;
+        cursor: pointer;
     }
 
     .month-tile:hover {
@@ -188,21 +193,28 @@ st.markdown("""
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 12px;
+        gap: 18px;
         flex-wrap: wrap;
         font-size: 13px;
         margin-top: 15px;
+        margin-bottom: 10px;
+    }
+
+    .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
     }
 
     .legend-box {
         display: inline-block;
-        height: 13px;
-        width: 13px;
+        height: 14px;
+        width: 14px;
         border-radius: 4px;
-        margin-right: 4px;
     }
 
     @media (max-width: 700px) {
+
         .calendar-grid {
             grid-template-columns: repeat(3, 1fr);
         }
@@ -210,10 +222,22 @@ st.markdown("""
         .dashboard-header h1 {
             font-size: 25px;
         }
+
+        .month-value {
+            font-size: 18px;
+        }
+
+        .bill-row {
+            font-size: 14px;
+        }
+
+        .bill-amount {
+            font-size: 16px;
+        }
     }
 
 </style>
-""", unsafe_allow_html=True)
+""")
 
 
 # ==================================================
@@ -421,20 +445,22 @@ with st.sidebar.expander("⚙️ Advanced Settings"):
 
 def reset_filters():
 
-    for key in list(st.session_state.keys()):
-        if key in [
-            "station",
-            "year",
-            "period",
-            "frequency",
-            "solar_size",
-            "daily_usage",
-            "electricity_rate",
-            "feed_in_tariff",
-            "performance",
-            "daytime_usage"
-        ] or key.startswith("date_range_"):
+    filter_keys = [
+        "station",
+        "year",
+        "period",
+        "frequency",
+        "solar_size",
+        "daily_usage",
+        "electricity_rate",
+        "feed_in_tariff",
+        "performance",
+        "daytime_usage"
+    ]
 
+    for key in list(st.session_state.keys()):
+
+        if key in filter_keys or key.startswith("date_range_"):
             del st.session_state[key]
 
 
@@ -451,7 +477,7 @@ st.sidebar.button(
 
 energy_df = filtered_df.copy()
 
-# Estimated solar generation
+# Estimate solar electricity generation
 
 energy_df["solar_generation"] = (
     energy_df["solar_mj_m2"] / 3.6
@@ -459,50 +485,50 @@ energy_df["solar_generation"] = (
     * (performance / 100)
 )
 
-# Solar electricity consumed at home
+# Calculate solar electricity consumed at home
 
 energy_df["solar_used"] = energy_df["solar_generation"].clip(
     upper=daily_usage * (daytime_usage / 100)
 )
 
-# Electricity purchased from the grid
+# Calculate electricity purchased from the grid
 
 energy_df["grid_usage"] = (
     daily_usage - energy_df["solar_used"]
 )
 
-# Excess solar electricity exported
+# Calculate excess solar electricity exported
 
 energy_df["solar_export"] = (
     energy_df["solar_generation"] - energy_df["solar_used"]
 )
 
-# Electricity cost without solar
+# Calculate electricity cost without solar
 
 energy_df["cost_without_solar"] = (
     daily_usage * electricity_rate
 )
 
-# Savings from consuming solar electricity
+# Calculate savings from solar consumption
 
 energy_df["direct_savings"] = (
     energy_df["solar_used"] * electricity_rate
 )
 
-# Credits from solar exports
+# Calculate credits from solar exports
 
 energy_df["export_credit"] = (
     energy_df["solar_export"] * feed_in_tariff
 )
 
-# Electricity cost with solar
+# Calculate electricity cost with solar
 
 energy_df["cost_with_solar"] = (
     energy_df["grid_usage"] * electricity_rate
     - energy_df["export_credit"]
 )
 
-# Total electricity savings
+# Calculate total financial savings
 
 energy_df["savings"] = (
     energy_df["direct_savings"]
@@ -601,6 +627,8 @@ savings_percentage = (
     if without_solar > 0 else 0
 )
 
+# Identify the best performing complete month
+
 if not complete_months.empty and complete_months["savings"].max() > 0:
 
     best_month_row = complete_months.loc[
@@ -630,19 +658,19 @@ station_name = station_names.get(
 start_date = energy_df["date"].min()
 end_date = energy_df["date"].max()
 
-st.markdown(f"""
+st.html(f"""
 <div class="dashboard-header">
     <h1>Your Solar Savings Dashboard</h1>
     <p>See how solar energy could reduce your electricity costs.</p>
     <p>
-        📍 {station_name}
+        📍 {escape(str(station_name))}
         &nbsp; | &nbsp;
         📅 {start_date:%d %b %Y} – {end_date:%d %b %Y}
         &nbsp; | &nbsp;
         {len(energy_df)} days of data
     </p>
 </div>
-""", unsafe_allow_html=True)
+""")
 
 st.caption(
     "Estimated household savings in Australian dollars. "
@@ -680,7 +708,7 @@ with col1:
             st.caption("Includes solar export credits")
 
 
-# Card 2 - Solar generation
+# Card 2 - Total solar generation
 
 with col2:
 
@@ -723,7 +751,7 @@ with col3:
             st.caption("No complete month with positive savings")
 
 
-# Card 4 - Energy independence
+# Card 4 - Reduced grid dependency
 
 with col4:
 
@@ -733,7 +761,7 @@ with col4:
             "⚡ Less Grid Electricity",
             f"{grid_reduction:.1f}%",
             help=(
-                "The percentage of your household electricity "
+                "The percentage of household electricity "
                 "requirements supplied directly by solar."
             )
         )
@@ -835,7 +863,7 @@ with col1:
 
 
 # ==================================================
-# 13. VISUALISATION 2 - INTERACTIVE ELECTRICITY BILL
+# 13. VISUALISATION 2 - ELECTRICITY BILL BREAKDOWN
 # ==================================================
 
 with col2:
@@ -852,44 +880,58 @@ with col2:
 
         st.caption("See exactly where your money is being saved.")
 
-        st.markdown(f"""
+        st.html(f"""
         <div class="bill-row"
              title="Estimated electricity cost without solar panels">
+
             <span>🏠 Original electricity cost</span>
+
             <span class="bill-amount" style="color:#F87171;">
                 ${without_solar:,.2f}
             </span>
+
         </div>
 
         <div class="bill-row"
              title="Money saved by consuming your own solar electricity">
+
             <span>☀️ Savings from solar usage</span>
+
             <span class="bill-amount" style="color:#10B981;">
                 − ${direct_savings:,.2f}
             </span>
+
         </div>
 
         <div class="bill-row"
              title="Credits earned by exporting excess solar energy">
+
             <span>💵 Solar export credits</span>
+
             <span class="bill-amount" style="color:#10B981;">
                 − ${total_export_credit:,.2f}
             </span>
+
         </div>
 
         <div class="bill-row"
              title="Remaining electricity usage cost after export credits">
+
             <span><b>⚡ Final estimated cost</b></span>
+
             <span class="bill-amount" style="color:#3B82F6;">
                 ${with_solar:,.2f}
             </span>
+
         </div>
 
         <div class="savings-highlight">
+
             <h2>${total_savings:,.2f}</h2>
             <p>Total estimated savings</p>
+
         </div>
-        """, unsafe_allow_html=True)
+        """)
 
         st.caption(
             "Fixed daily supply charges and installation costs are excluded."
@@ -1011,6 +1053,8 @@ with col4:
 
                 ratio = savings / max_savings if max_savings > 0 else 0
 
+                # Assign colours based on relative monthly savings
+
                 if ratio >= 0.90:
                     background = "#047857"
                     text_color = "#FFFFFF"
@@ -1031,13 +1075,19 @@ with col4:
                     background = "#D1FAE5"
                     text_color = "#065F46"
 
+                # Highlight the best performing month
+
                 if month_number == best_month_number:
                     month_label = f"🏆 {month_name}"
                 else:
                     month_label = month_name
 
+                # Identify incomplete months
+
                 if not month_row["complete_month"]:
                     month_label += "*"
+
+                # Define interactive tooltip
 
                 tooltip = (
                     f"{calendar.month_name[month_number]} | "
@@ -1050,7 +1100,7 @@ with col4:
                 calendar_html += (
                     f'<div class="month-tile" '
                     f'style="background:{background};color:{text_color};" '
-                    f'title="{tooltip}">'
+                    f'title="{escape(tooltip)}">'
                     f'<div class="month-name">{month_label}</div>'
                     f'<div class="month-value">${savings:,.0f}</div>'
                     f'</div>'
@@ -1069,33 +1119,41 @@ with col4:
 
         calendar_html += '</div>'
 
-        st.markdown(calendar_html, unsafe_allow_html=True)
+        # Render savings calendar
 
-        st.markdown("""
+        st.html(calendar_html)
+
+        # Render calendar legend using HTML directly
+
+        st.html("""
         <div class="calendar-legend">
 
-            <span>
+            <div class="legend-item">
                 <span class="legend-box"
                       style="background:#D1FAE5;"></span>
-                Lower savings
-            </span>
+                <span>Lower savings</span>
+            </div>
 
-            <span>
+            <div class="legend-item">
                 <span class="legend-box"
                       style="background:#6EE7B7;"></span>
-                Moderate savings
-            </span>
+                <span>Moderate savings</span>
+            </div>
 
-            <span>
+            <div class="legend-item">
                 <span class="legend-box"
                       style="background:#047857;"></span>
-                Higher savings
-            </span>
+                <span>Higher savings</span>
+            </div>
+
+            <div class="legend-item">
+                <span class="legend-box"
+                      style="background:#E2E8F0;"></span>
+                <span>No data</span>
+            </div>
 
         </div>
-        """, unsafe_allow_html=True)
-
-        st.write("")
+        """)
 
         if best_month != "N/A":
 
@@ -1105,7 +1163,7 @@ with col4:
             )
 
         st.caption(
-            "* Partial month. Grey indicates dates outside the "
+            r"\* Partial month. Grey indicates dates outside the "
             "selected period or unavailable data."
         )
 
